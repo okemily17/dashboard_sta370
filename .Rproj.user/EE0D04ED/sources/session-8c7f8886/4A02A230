@@ -1,0 +1,26 @@
+{
+    "id": "4A02A230",
+    "path": "C:/projects/clone_dashboard/dashboard_sta370/scripts/01_import.R",
+    "project_path": "scripts/01_import.R",
+    "type": "r_source",
+    "hash": "1848264020",
+    "contents": "",
+    "dirty": false,
+    "created": 1797010486553.0,
+    "source_on_save": false,
+    "relative_order": 1,
+    "properties": {
+        "source_window_id": "",
+        "Source": "Source",
+        "cursorPosition": "9,0",
+        "scrollLine": "0"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1797011830,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1797011830446,
+    "read_only": false,
+    "read_only_alternatives": []
+}
