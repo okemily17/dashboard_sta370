@@ -1,22 +1,11 @@
 #import data
-#install.packages("tidyverse")
-#install.packages("dplyr")
-#install.packages("readxl")
-#install.packages("stringr")
-#install.packages("tidyr")
-#install.packages("sf")
-#install.packages("rnaturalearth")
-#install.packages("ggiraph")
-
 library(tidyverse)
 library(dplyr)
 library(readxl)
 library(stringr)
 library(tidyr)
 
-# list of all eu countries used to filter out non eu countries
-eu_country_names = c("Austria", "Belgium", "Bulgaria", "Croatia", "Cyprus", "Czechia", "Denmark", "Estonia", "Finland", "France", "Germany", "Greece", "Hungary", "Ireland", "Italy", "Latvia", "Lithuania", "Luxembourg", "Malta", "Netherlands", "Poland", "Portugal", "Romania", "Slovakia", "Slovenia", "Spain", "Sweden")
-
+# function to read in eurostat excel data
 loadEuroData <- function(filepath,value,sheet_num,column_names,min_row,max_row,bench_row){
   data <- read_excel(filepath, sheet =sheet_num, skip=min_row, col_names = column_names)
   
@@ -24,14 +13,14 @@ loadEuroData <- function(filepath,value,sheet_num,column_names,min_row,max_row,b
   bench <- read_excel(filepath,sheet = sheet_num, col_names = column_names, range = cell_rows(bench_row))
   bench$country[bench$country == "European Union - 27 countries (from 2020)"] <- "European_Union"
   
-  # stack country data and eu level data 
+  # stack country data and eu level benchmark  
   data <- rbind(bench, data)
   
   #filter out extra rows and blank columns 
   data <- data %>%
     filter(row_number() <= max_row + 1) %>% # remove rows after max row
-    select(!starts_with("blank")) # remove blank columns 
-  # convert net earnings to numeric column
+    select(!starts_with("blank")) # remove blank columns, assigned all empty columns to be called blank  in column names vector so they get filtered out here 
+  # convert to numeric column
   # will also force ":" missing values to NA
   data <- data %>% 
     mutate(across(starts_with("year"), ~ as.numeric(.x)))
@@ -61,11 +50,12 @@ file_paths = c("data/eu_annual_net_earnings.xlsx",
 
 column_names <- c("country","year_2016","blank","year_2017","blank","year_2018","blank","year_2019","blank","year_2020","blank","year_2021","blank","year_2022","blank","year_2023","blank","year_2024","blank","year_2025","blank")
 # load data, filepath, value name, sheet number, column names, row skip value, number of rows to keep, row with benchmark value
-# average annual net earnings for single adult with no children
-net_earnings_euro <- loadEuroData(file_paths[1],"net_earnings_euro",4,column_names,17,27,12)
-net_earnings_pps <- loadEuroData(file_paths[2],"net_earnings_pps",4,column_names,17,27,12)
+# average annual net earnings for single adult with no children making 100% of average, 
+# labeled as sheet4 in excel file but is 5th sheet since file also contains summary spreadsheet first 
+net_earnings_euro <- loadEuroData(file_paths[1],"net_earnings_euro",5,column_names,17,27,12)
+net_earnings_pps <- loadEuroData(file_paths[2],"net_earnings_pps",5,column_names,17,27,12)
 
-# share of rent as percent of disposable income for one adult 
+# share of rent as percent of disposable income for one adult, 2nd sheet  
 rent_percent <- loadEuroData(file_paths[3],"rent_percent",2,column_names,12,27,12)
 
 # employment rates for 20-64 age range 
@@ -81,6 +71,7 @@ health_employees <- loadEuroData(file_paths[5],"health_professionals",5,column_n
 information_employees <- loadEuroData(file_paths[5],"information_tech_professionals",6,column_names,14,27,13)
 legal_social_employees <- loadEuroData(file_paths[5],"legal_social_professionals",7,column_names,14,27,13)
 stem_associate_employees <- loadEuroData(file_paths[5],"science_and_engineering_associate",9,column_names,14,27,13)
+health_associate_employees <- loadEuroData(file_paths[5],"health_associate_professionals",10,column_names,14,27,13)
 information_tech_employees <- loadEuroData(file_paths[5],"information_tech_associate",11,column_names,14,27,13)
 
 # merge employment type data, 
@@ -110,6 +101,9 @@ stem_associate_employees %>%
 information_tech_employees %>%
   count(country,year) %>%
   filter(n > 1)
+health_associate_employees %>%
+  count(country,year) %>%
+  filter(n > 1)
 
 
 # left join to total employees by country and year 
@@ -120,32 +114,20 @@ employment_type <- total_employment %>%
   left_join(information_employees, by = c("country","year")) %>%
   left_join(legal_social_employees , by = c("country","year")) %>%
   left_join(stem_associate_employees, by = c("country","year")) %>%
-  left_join(information_tech_employees, by = c("country","year"))
-
-# run three checks on merged df, expect 280 rows 10 columns 
+  left_join(information_tech_employees, by = c("country","year")) %>%
+  left_join(health_associate_employees, by = c("country","year"))
+# run three checks on merged df, expect 280 rows 10 columns
 print(dim(employment_type))
 print(names(employment_type))
 print(summary(employment_type))
 print(glimpse(employment_type))
 
-# create benchmark rates by grouping by year, summing professionals over all countries by column then dividing by total employees
-employment_type_benchmark_rates <- employment_type %>%
-  group_by(year) %>%
-  # find total employees by type each year 
-  summarize(across(2:last_col(), \(x) sum(x, na.rm = TRUE))) %>%
-  # find rates by type for each year 
-  mutate(across(3:last_col(),~.x /total_employees))
-# convert to percent 
-employment_type_benchmark_rates <- employment_type_benchmark_rates %>% 
-  mutate(across(3:last_col(), ~.x * 100))
-
-
 # add rate column for each employment type 
 employment_type <- employment_type %>% 
-  mutate(across(3:last_col(),~.x /total_employees, .names = "{.col}_percent"))
+  mutate(across(3:last_col(),\(x) x/total_employees, .names = "{.col}_percent"))
 # convert to percent 
 employment_type <- employment_type %>% 
-  mutate(across(3:last_col(), ~.x * 100))
+  mutate(across(3:last_col(), \(x) x* 100))
   
 # save data 
 write_csv(net_earnings_euro, "data/net_earnings_euro_clean.csv")
@@ -154,5 +136,3 @@ write_csv(rent_percent, "data/rent_percent_clean.csv")
 write_csv(employment_rates, "data/employment_rates_clean.csv")
 write_csv(employment_type, "data/employment_type_clean.csv")
 write_csv(employment_type, "app/data/employment_type_clean.csv")
-write_csv(employment_type_benchmark_rates, "data/employment_type_benchmark_clean.csv")
-write_csv(employment_type_benchmark_rates, "app/data/employment_type_benchmark_clean.csv")
